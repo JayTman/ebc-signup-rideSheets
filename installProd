@@ -1,0 +1,10 @@
+
+PROGRAM=ridesheets
+ROOT=signup.ebcrides.org/$PROGRAM
+ZIPFILE=$PROGRAM.zip
+rm $ZIPFILE
+zip $ZIPFILE index.html README.md package.json package-lock.json js/*.js  js/*/*.js css/*.css
+
+echo $ZIPFILE has been updated
+pscp $ZIPFILE comet:$ROOT
+pssh comet "cd $ROOT;unzip -o ./$ZIPFILE; echo 'extract folder is:';pwd"

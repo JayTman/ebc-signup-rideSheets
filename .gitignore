@@ -1,0 +1,10 @@
+# TeamUp API token: copy js/config.example.js to js/config.js locally
+js/config.js
+
+# Build bundles made by the install scripts
+*.zip
+
+# Editor backups
+*~
+*.un~
+.vscode/*.un~

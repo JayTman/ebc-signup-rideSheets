@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EBC Ride Sheets</title>
+
+    <!-- Local copy of the main app's compiled Tailwind CSS — this tool is a
+         standalone project, so it carries its own copy rather than reaching
+         outside its folder. Re-copy from ../css/tailwind-compiled.css if the
+         main app's styles are rebuilt and this tool should pick up changes. -->
+    <link rel="stylesheet" href="css/tailwind-compiled.css">
+
+    <!-- Styles for the output toggle and on-screen report. Plain CSS because
+         the compiled Tailwind file only contains classes the main app uses. -->
+    <style>
+        .seg {
+            display: inline-flex;
+            border: 1px solid #d1d5db;
+            border-radius: .5rem;
+            overflow: hidden;
+        }
+
+        .seg label {
+            position: relative;
+        }
+
+        .seg input {
+            position: absolute;
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        .seg span {
+            display: block;
+            padding: .45rem 1.25rem;
+            font-size: .875rem;
+            color: #374151;
+            cursor: pointer;
+        }
+
+        .seg label+label span {
+            border-left: 1px solid #d1d5db;
+        }
+
+        .seg input:checked+span {
+            background: #9333ea;
+            color: #fff;
+        }
+
+        .seg input:focus-visible+span {
+            outline: 2px solid #a855f7;
+            outline-offset: -2px;
+        }
+
+        /* max-h-80 (20rem) minus 3 leader rows (~37px each) */
+        #leader-list {
+            max-height: 13rem;
+        }
+
+        #results-modal {
+            width: min(48rem, calc(100vw - 2rem));
+            max-height: calc(100vh - 3rem);
+            padding: 0;
+            border: none;
+            border-radius: 1rem;
+            background: #f9fafb;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, .25);
+        }
+
+        #results-modal[open] {
+            display: flex;
+            flex-direction: column;
+        }
+
+        #results-modal::backdrop {
+            background: rgba(17, 24, 39, .55);
+        }
+
+        .modal-head {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 1rem;
+            padding: 1rem 1.25rem;
+            background: #fff;
+            border-bottom: 1px solid #e5e7eb;
+        }
+
+        .modal-body {
+            overflow-y: auto;
+            padding: 1rem 1.25rem 1.25rem;
+        }
+
+        .modal-close {
+            font-size: 1.75rem;
+            line-height: 1;
+            color: #6b7280;
+            background: none;
+            border: none;
+            cursor: pointer;
+            padding: 0 .25rem;
+            border-radius: .375rem;
+        }
+
+        .modal-close:hover {
+            color: #111827;
+            background: #f3f4f6;
+        }
+
+        body.modal-open {
+            overflow: hidden;
+        }
+
+        .badge {
+            display: inline-block;
+            margin-left: .375rem;
+            padding: 0 .3rem;
+            border: 1px solid currentColor;
+            border-radius: .25rem;
+            font-size: .65rem;
+            font-weight: 700;
+            letter-spacing: .03em;
+            line-height: 1.05rem;
+            vertical-align: middle;
+        }
+
+        .badge-leader {
+            color: #7c3aed;
+        }
+
+        .badge-sweep {
+            color: #0d9488;
+        }
+
+        .ride-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: .875rem;
+        }
+
+        .ride-table th,
+        .ride-table td {
+            padding: .4rem 1rem;
+            text-align: left;
+            border-top: 1px solid #f3f4f6;
+        }
+
+        .ride-table th {
+            font-size: .7rem;
+            text-transform: uppercase;
+            letter-spacing: .04em;
+            color: #6b7280;
+            font-weight: 600;
+            background: #f9fafb;
+        }
+
+        .ride-table .num {
+            text-align: right;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .ride-table .sig img {
+            display: block;
+            height: 1.75rem;
+            max-width: 12rem;
+            object-fit: contain;
+        }
+
+        .ride-table .idx {
+            width: 2.5rem;
+            color: #9ca3af;
+        }
+    </style>
+</head>
+
+<body class="min-h-screen antialiased flex flex-col bg-gray-50">
+
+    <!-- ===================== HEADER ===================== -->
+    <header class="bg-purple-950 text-white shadow-md">
+        <div id="test-version-banner"
+            class="hidden bg-yellow-300 text-purple-950 text-center text-sm font-black uppercase tracking-widest"
+            style="padding: 6px 0;">
+            Test Version
+            <span id="test-version-details" class="block normal-case font-semibold tracking-normal text-xs"></span>
+        </div>
+        <div class="max-w-3xl mx-auto px-4 py-4 sm:py-5 sm:px-6">
+            <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight">Evanston Bicycle Club</h1>
+            <p class="text-purple-200 text-xs sm:text-sm mt-1">Ride Sheet Report</p>
+        </div>
+    </header>
+
+    <!-- ===================== MAIN ===================== -->
+    <main class="flex-grow max-w-3xl mx-auto px-4 py-6 sm:py-8 sm:px-6 w-full">
+
+        <!-- SQL bridge connection banner -->
+        <div id="bridge-warning" class="hidden mb-6 bg-red-50 border-l-4 border-red-500 p-4 rounded-r-lg shadow-sm">
+            <h3 class="text-sm font-medium text-red-800">SQL Bridge Not Connected</h3>
+            <p id="bridge-warning-message" class="text-sm text-red-700 mt-1">
+                Could not reach the local SQL bridge. Is your Python server running?
+            </p>
+        </div>
+
+        <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-5 sm:p-6">
+            <p class="text-sm text-gray-600 mb-5 leading-relaxed">
+                Pick one or more ride leaders and a date range, the desired output, and press Generate.
+                <br /><strong>Screen</strong> lists
+                each ride in the date range with its riders and their miles. <br /><strong>PDF</strong> gives every
+                ride its own sign-in sheet all combined into one PDF and placed in your Download folder.
+            </p>
+
+            <!-- Ride Leaders -->
+            <div class="mb-5">
+                <label class="block text-sm font-semibold text-gray-700 mb-1.5">Ride Leader(s) *</label>
+                <input type="text" id="leader-filter" autofocus placeholder="Filter by name…"
+                    class="w-full mb-2 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 outline-none transition-all text-sm">
+                <ul id="leader-list" class="border border-gray-200 rounded-lg divide-y divide-gray-100 overflow-y-auto">
+                    <li class="px-4 py-6 text-center text-sm text-gray-500">Loading…</li>
+                </ul>
+            </div>
+
+            <!-- Date range -->
+            <label class="flex items-center gap-2 mb-2 text-sm font-semibold text-gray-700 cursor-pointer w-fit">
+                <input type="checkbox" id="single-day"
+                    class="h-4 w-4 rounded border-gray-300 text-purple-600 focus:ring-purple-500">
+                Single day
+            </label>
+            <div class="grid grid-cols-2 gap-3 mb-5">
+                <div>
+                    <label class="block text-sm font-semibold text-gray-700 mb-1" for="start-date">Start Date * <span class="font-normal text-xs text-gray-500">(Earliest data 1/1/2016)</span></label>
+                    <input type="date" id="start-date"
+                        class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 outline-none transition-all">
+                </div>
+                <div>
+                    <label class="block text-sm font-semibold text-gray-700 mb-1" for="end-date">End Date *</label>
+                    <input type="date" id="end-date"
+                        class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 outline-none transition-all disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed">
+                </div>
+            </div>
+
+            <!-- Output -->
+            <div class="mb-5">
+                <span class="block text-sm font-semibold text-gray-700 mb-1">Output</span>
+                <div class="seg" role="radiogroup" aria-label="Output">
+                    <label><input type="radio" name="output" value="screen" checked><span>Screen</span></label>
+                    <label><input type="radio" name="output" value="pdf"><span>PDF</span></label>
+                </div>
+            </div>
+
+            <p id="form-error" class="text-red-500 text-sm mb-4 hidden"></p>
+
+            <button id="generate-btn" type="button"
+                class="w-full px-5 py-2.5 text-sm font-medium text-white bg-purple-600 rounded-lg hover:bg-purple-700 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:ring-offset-2 transition-all shadow-sm disabled:opacity-50 disabled:cursor-not-allowed">
+                Generate
+            </button>
+
+            <p id="progress-status" class="text-sm text-gray-600 mt-4 hidden"></p>
+        </div>
+
+    </main>
+
+    <!-- On-screen report modal (Output: Screen) -->
+    <dialog id="results-modal" aria-labelledby="results-title">
+        <div class="modal-head">
+            <div>
+                <h2 id="results-title" class="text-lg font-bold text-gray-900">Ride Report</h2>
+                <p id="results-summary" class="text-sm text-gray-600"></p>
+            </div>
+            <button type="button" id="results-close" class="modal-close" aria-label="Close">&times;</button>
+        </div>
+        <div id="results" class="modal-body space-y-4"></div>
+    </dialog>
+
+    <script type="module" src="js/rideSheetReport.js"></script>
+</body>
+
+</html>
